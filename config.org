@@ -926,7 +926,7 @@ Define ~rz/org-mode-setup~, which runs via ~org-mode-hook~ in every Org buffer t
 
     ;; 3. Set a balanced initial scale for vector rendering (this is done above)
     (setq org-format-latex-options
-          '(:foreground default :background default :scale 1.4
+          '(:foreground default :background default :scale 1.5
                         :html-foreground "Black"
                         :html-background "Transparent"
                         :html-scale 1.4

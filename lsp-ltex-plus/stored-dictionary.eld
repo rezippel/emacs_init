@@ -1,1 +1,1 @@
-(:en-US ["Lüroth" "Herzliya" "Kozen" "Trager"])
+(:en-US ["Lüroth" "Herzliya" "Kozen" "Trager" "meromorphically"])
