@@ -11,6 +11,9 @@ places
 projects
 tramp
 
+# Cache files
+*.eld
+
 # Packaging
 .cask/
 .eask/
@@ -20,6 +23,7 @@ auto-save/
 backups/
 elpa/
 eln-cache/
+org-persist/
 transient/
 
 # Built distribution

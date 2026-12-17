@@ -5,11 +5,11 @@
 The "literate" version of my init file.
 
 Startup flows through three files in =~/.emacs.d/=:
-1. =~/.emacs.d/early-init.el=: Runs before the GUI frame or package manager initializes. It
-   disables =package-enable-at-startup= so =package.el= does not activate packages; straight.el
-   manages packages instead.
-2. =~/.emacs.d/init.el=: Bootstraps straight.el and installs =org= through it, then checks whether =config.org= is newer than =config.el=. It only tangles =config.org=
-   when needed, and otherwise loads the compiled =config.el= directly for fast startup.
+1. =~/.emacs.d/early-init.el=: Runs before the GUI frame or package manager initializes. Configures
+   early frame settings while leaving =package-enable-at-startup= enabled so =package.el= activates
+   installed packages automatically.
+2. =~/.emacs.d/init.el=: Checks whether =config.org= is newer than =config.el=. It only tangles
+   =config.org= when needed, and otherwise loads =config.el= directly for fast startup.
 3. =~/.emacs.d/config.org= (this file): Contains all configuration organized by topic. Only blocks
    marked =:tangle yes= (the default via =#+PROPERTY: header-args:emacs-lisp :tangle yes=) are written
    to =config.el=; all surrounding Org prose and =:tangle no= blocks remain documentation-only.
@@ -33,39 +33,47 @@ stepping through Elisp functions with the built-in Edebug debugger is a single k
   ;; (setq warning-minimum-level :error)
 #+END_SRC
 
-** Initialize the straight.el package manager
-Packages are installed and managed by [[https://github.com/radian-software/straight.el][straight.el]] rather than ~package.el~. Straight clones
-each package's Git repository into =~/.emacs.d/straight/repos/= and builds it into
-=~/.emacs.d/straight/build/=, which makes package versions reproducible (via lockfiles) and lets
-us edit package sources directly.
+** Initialize =package.el= and use-package
+Packages are installed and managed by Emacs's built-in ~package.el~ and ~use-package~ (included in
+Emacs 29+), pulling from GNU ELPA, NonGNU ELPA, and MELPA.
 
-Because ~init.el~ needs Org to tangle this file, straight itself is bootstrapped in ~init.el~ (before
-~ob-tangle~ is loaded), along with ~org~ so that only the straight-managed Org is ever loaded.
-~early-init.el~ sets ~package-enable-at-startup~ to ~nil~ so ~package.el~ never activates the old
-=elpa/= packages.
-
-This block configures the remaining pieces:
-- Prefers newer ~.el~ source files over stale byte-compiled ~.elc~ files (~load-prefer-newer~).
-- Installs ~use-package~ via straight (it is built into Emacs 29+, so this just registers it) and
-  sets ~straight-use-package-by-default t~ so every ~use-package~ form installs its package through
-  straight. Built-in packages (~flyspell~, ~reftex~, ...) opt out with ~:straight (:type built-in)~.
-- Run ~M-x straight-pull-all~ to update packages, ~M-x straight-freeze-versions~ to write a lockfile
-  (=straight/versions/default.el=), and ~M-x straight-thaw-versions~ to restore those versions on
-  another machine.
+This block configures:
+- Prefer newer ~.el~ source files over stale byte-compiled ~.elc~ files (~load-prefer-newer~).
+- Package archives (~gnu~, ~nongnu~, ~melpa~) and refreshes the archive cache if not yet populated.
+- Built-in ~use-package~ with ~use-package-always-ensure t~ so every ~use-package~ form installs its
+  package automatically if missing. Built-in packages (~flyspell~, ~reftex~, ...) opt out with
+  ~:ensure nil~.
+- Run ~M-x package-upgrade-all~ to update installed packages.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (setq load-prefer-newer t)
 
-  ;; `straight' itself is bootstrapped in init.el; make sure it is loaded.
-  (unless (featurep 'straight)
-    (error "straight.el was not bootstrapped; check init.el"))
+  (require 'package)
+  (setq package-archives
+        '(("gnu"    . "https://elpa.gnu.org/packages/")
+          ("nongnu" . "https://elpa.nongnu.org/nongnu/")
+          ("melpa"  . "https://melpa.org/packages/")))
+  (unless package--initialized
+    (package-initialize))
+  (unless package-archive-contents
+    (package-refresh-contents))
 
-  ;; Install use-package through straight and make straight the default backend
-  ;; for every `use-package' declaration.
-  (straight-use-package 'use-package)
   (require 'use-package)
-  (setq straight-use-package-by-default t
-        use-package-verbose t
-        use-package-always-ensure nil)
+  (setq use-package-always-ensure t
+        use-package-verbose t)
+
+  ;; Install the development (`main') branch of Org via `package-vc' so the new
+  ;; `org-latex-preview' system (https://abode.karthinks.com/org-latex-preview/)
+  ;; is available before any Org-dependent package loads.  Because
+  ;; `(package-installed-p 'org)' is always non-nil for Emacs's built-in Org,
+  ;; check `package-alist' for an installed VC checkout instead.
+  (require 'package-vc)
+  (unless (and-let* ((desc (cadr (assq 'org package-alist))))
+            (package-vc-p desc))
+    (package-vc-install
+     '(org :url "https://git.savannah.gnu.org/git/emacs/org-mode.git"
+           :lisp-dir "lisp"
+           :make ("autoloads" "info")
+           :doc "doc/org.texi")))
 #+END_SRC
 
 Load ~f.el~, a modern file and directory path manipulation library used later by our custom ~org-roam~
@@ -174,13 +182,13 @@ Set the default ~fixed-pitch~ (monospace) and ~variable-pitch~ (proportional) fa
 
 Configure the GUI frame appearance and scrolling behavior when running in a graphical display
 (~display-graphic-p~):
-- Enables the clock in the mode line (~display-time~).
+- Enables the clock in the mode line (~display-time~) (not anymore, there's not enough room)
 - Enables pixel-resolution frame resizing (~frame-resize-pixelwise~) and smooth trackpad scrolling
   (~pixel-scroll-precision-mode~, built into Emacs 29+).
 - Sets initial window dimensions (~set-frame-size~ takes width in columns followed by height in rows)
   and hides the graphical toolbar (~tool-bar-mode -1~).
 #+BEGIN_SRC emacs-lisp :tangle yes
-  (display-time)
+  ;; (display-time)
 
   (when (display-graphic-p)
     (setq-default visible-bell nil)
@@ -352,13 +360,6 @@ Enable standard session persistence and ergonomic modes:
   (setq max-lisp-eval-depth 2000)
 #+END_SRC
 
-*** Special for Aquaemacs
-Legacy Aquamacs recentering setting (disabled via ~:tangle no~):
-#+BEGIN_SRC emacs-lisp :tangle no
-;; Special for Aquaemacs
-(when (memq 'macos os-environment)
-  (setq recenter-positions '(middle)))
-#+END_SRC
 
 ** golink-ify
 Interactive helper ~M-x linkify~ that detects internal Google shortlinks at point (~go/...~, ~cl/...~,
@@ -468,7 +469,7 @@ system):
 #+BEGIN_SRC emacs-lisp :tangle no
   (when (executable-find "hunspell")
     (use-package flyspell
-      :straight (:type built-in)
+      :ensure nil
       :init
       (setq ispell-dictionary "en_US"
             ispell-program-name (executable-find "hunspell")
@@ -485,7 +486,7 @@ system):
 * Grammar Checking (lsp-ltex-plus)
 Enable grammar and style checking in prose modes (~LaTeX-mode~, ~org-mode~, ~markdown-mode~) via [[https://github.com/ltex-plus/emacs-ltex-plus][lsp-ltex-plus]], which connects Emacs directly to the ~ltex-ls-plus~ LanguageTool server (no ~lsp-mode~ or ~eglot~ required).
 
-Requires ~ltex-ls-plus~ (and a Java runtime) to be installed on the system; ~lsp-ltex-plus-enable-for-modes~ is only called when the server binary is found so startup stays clean on machines without it.
+Requires ~ltex-ls-plus~ (and a Java runtime) to be installed on the system; ~lsp-ltex-plus-enable-for-modes~ is only called when the server binary is found so startup stays clean on machines without it.  On Macbook's install this with =brew install ltex-ls-plus=.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (use-package lsp-ltex-plus
     :defer t
@@ -741,7 +742,7 @@ detection (~auto-dictionary~):
       (setq auctex-latexmk-inherit-TeX-PDF-mode t))
 
     (use-package reftex
-      :straight (:type built-in)
+      :ensure nil
       :custom
       (reftex-plug-into-AUCTeX t)
       (reftex-cite-format 'default)
@@ -772,7 +773,7 @@ compilation, and ~reftex~ / ~flyspell~ activation in LaTeX buffers.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (when (executable-find "latex")
     (use-package tex
-      :straight auctex
+      :ensure auctex
       :mode ("\\.tex\\'" . LaTeX-mode)
       :custom
       (TeX-auto-save t)
@@ -822,7 +823,7 @@ Support for exporting Org buffers to Markdown via ~ox-md~ and ~ox-mfg~ (GitHub F
 Markdown). Disabled (~:tangle no~) in favor of Pandoc-based exports.
 #+BEGIN_SRC emacs-lisp :tangle no
   (use-package ox-md
-    :straight (:type built-in)
+    :ensure nil
     :config
     (setq org-md-headline-style 'atx)
     (use-package ox-mfg))
@@ -889,8 +890,8 @@ always inherit from ~fixed-pitch~ (monospace) so columns and source blocks align
 #+END_SRC
 
 Define ~rz/org-mode-setup~, which runs via ~org-mode-hook~ in every Org buffer to:
-- Set ~fill-column~ to 100, disable UTF-8 entity rendering (~org-pretty-entities~ since ~org-latex-preview~ does a better jobm, and scale inline
-  LaTeX previews to ~1.4x~.
+- Set ~fill-column~ to 90 and disable UTF-8 entity rendering (~org-pretty-entities~) since
+  ~org-latex-preview~ renders math fragments directly.
 - Apply ~rz/customize-org-faces~ and enable ~flyspell-mode~ when ~hunspell~ is available.
 - Choose between ~variable-pitch-mode~ + ~visual-line-mode~ + ~valign-mode~ (when
   ~org-variable-spaced-fonts~ is non-nil) or hard line wrapping via ~auto-fill-mode~ (when
@@ -907,31 +908,6 @@ Define ~rz/org-mode-setup~, which runs via ~org-mode-hook~ in every Org buffer t
 
     (rz/customize-org-faces)
 
-    ;; Setup Latex formulapreviews
-    ;; 1. Set dvisvgm as the global default processor  (some of the following won't work until
-    ;; Org-mode 10.0
-    (setq org-preview-latex-default-process 'dvisvgm)
-    (setq org-preview-latex-preview-number t)
-    (setq org-latex-preview-mode-display-live t)
-    
-
-    ;; 2. Optimize dvisvgm parameters for crisp vectors and precise clipping
-    ;; (--bbox=exact ensures tighter margins; --no-fonts converts glyphs to clean paths)
-    (let ((dvisvgm-recipe (assq 'dvisvgm org-preview-latex-process-alist)))
-      (when dvisvgm-recipe
-        (plist-put (cdr dvisvgm-recipe) :image-converter
-  		 ;; '("dvisvgm --page=1- --clipjoin --bbox=exact --no-fonts -o %O %f")
-  		 '("dvisvgm --page=1- --clipjoin --bbox=preview --scale=1.25 --relative--no-fonts -o %O %f")
-  		 )))
-
-    ;; 3. Set a balanced initial scale for vector rendering (this is done above)
-    (setq org-format-latex-options
-          '(:foreground default :background default :scale 1.5
-                        :html-foreground "Black"
-                        :html-background "Transparent"
-                        :html-scale 1.4
-                        :matchers ("begin" "$1" "$" "$$" "\\(" "\\[")))
-
     (when (executable-find "hunspell")
       (flyspell-mode 1))
 
@@ -945,20 +921,6 @@ Define ~rz/org-mode-setup~, which runs via ~org-mode-hook~ in every Org buffer t
 
     (setq org-fold-catch-invisible-edits 'show
           org-link-descriptive t))
-
-  (defun rz/org-latex-preview-adjust-ascent (ov)
-    "Shift the baseline of inline LaTeX preview overlays upward."
-    (when-let* ((display (overlay-get ov 'display))
-                ((eq (car-safe display) 'image)))
-      ;; Only adjust inline equations (no newlines inside the source snippet)
-      (let ((text (buffer-substring-no-properties (overlay-start ov) (overlay-end ov))))
-        (unless (string-match-p "\n" text)
-          ;; :ascent represents percentage of image height above the baseline.
-          ;; Lowering this value (e.g., from 100 to 80) pulls the image UP.
-          (plist-put (cdr display) :ascent 'center)))))
-
-  (with-eval-after-load 'org
-    (advice-add 'org--format-latex-make-overlay :after #'rz/org-latex-preview-adjust-ascent))
 #+END_SRC
 
 Load ~valign~ for pixel-level visual alignment of Org tables when using variable-pitch fonts or CJK
@@ -971,49 +933,42 @@ blocks.
   (use-package ob-http)
 #+END_SRC
 
-Include the prototype verison latex-preview
+Configure the new asynchronous ~org-latex-preview~ system (from Org's ~main~ branch, per
+[[https://abode.karthinks.com/org-latex-preview/][Karthik's org-latex-preview guide]]). Note that ~dvisvgm~ is used by default when available and
+baseline alignment is computed natively via TeX's ~preview~ package.
 
 #+BEGIN_SRC emacs-lisp :tangle yes
-  ;; Point straight's org recipe at the development repository.  For this to
-  ;; take effect it must replace the `(straight-use-package 'org)' call in init.el.
-  ;; (straight-use-package
-  ;;  '(org :type git
-  ;;        :repo "https://git.savannah.gnu.org/git/emacs/org-mode.git"
-  ;;        :local-repo "org"))
-
   (use-package org-latex-preview
-    :straight nil                       ; part of the org package above
+    :ensure nil                       ; part of the org package installed via package-vc
+    :after org
+    :hook (org-mode . org-latex-preview-mode)
     :config
     ;; Increase preview width
     (plist-put org-latex-preview-appearance-options
                :page-width 0.8)
 
-    ;; ;; Use dvisvgm to generate previews
-    ;; ;; You don't need this, it's the default:
+    ;; ;; Use dvisvgm to generate previews (already the default when dvisvgm is installed)
     ;; (setq org-latex-preview-process-default 'dvisvgm)
-    
-    ;; Turn on `org-latex-preview-mode', it's built into Org and much faster/more
-    ;; featured than org-fragtog. (Remember to turn off/uninstall org-fragtog.)
-    (add-hook 'org-mode-hook 'org-latex-preview-mode)
 
     ;; ;; Block C-n, C-p etc from opening up previews when using `org-latex-preview-mode'
     ;; (setq org-latex-preview-mode-ignored-commands
     ;;       '(next-line previous-line mwheel-scroll
     ;;         scroll-up-command scroll-down-command))
 
-    ;; ;; Enable consistent equation numbering
-    ;; (setq org-latex-preview-numbered t)
+    ;; Enable consistent equation numbering
+    (setq org-latex-preview-numbered t)
 
     ;; Bonus: Turn on live previews.  This shows you a live preview of a LaTeX
     ;; fragment and updates the preview in real-time as you edit it.
-    ;; To preview only environments, set it to '(block edit-special) instead
+    ;; To preview only environments, set it to '(block edit-special) instead.
     (setq org-latex-preview-mode-display-live t)
 
     ;; More immediate live-previews -- the default delay is 1 second
     (setq org-latex-preview-mode-update-delay 0.25))
   #+END_SRC
 
-  Configure the ~org~ package (installed by straight in ~init.el~):
+  Configure the ~org~ package (installed early via ~package-vc~ from the Org ~main~ repository so
+  ~org-latex-preview~ is available):
   - The ~org-directory~ is set to ~~/Notes. Populate ~org-agenda-files~ across the main note subdirectories.
   - Hide leading stars, emphasis markers, and block bodies on startup while opening headings unfolded
     (~showeverything~), and require braces (~{}~) for subscripts/superscripts so bare underscores in
@@ -1027,6 +982,7 @@ Include the prototype verison latex-preview
     color-coded keyword faces.
   #+BEGIN_SRC emacs-lisp :tangle yes
     (use-package org
+      :ensure nil                       ; installed via package-vc in package setup above
       :hook (org-mode . rz/org-mode-setup)
       :init
       (setq org-default-notes-file "refile.org")
@@ -1493,7 +1449,8 @@ tasks."
 
 (advice-add 'org-agenda :before #'vulpea-agenda-files-update)
 (advice-add 'org-todo-list :before #'vulpea-agenda-files-update)
-(add-to-list 'org-tags-exclude-from-inheritance "project")
+(with-eval-after-load 'org
+  (add-to-list 'org-tags-exclude-from-inheritance "project"))
 #+END_SRC
 
 Supporting buffer-property functions borrowed from ~vulpea-buffer.el~ for reading, adding, updating,

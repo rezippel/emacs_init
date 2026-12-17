@@ -1,1 +1,1 @@
-(:en-US ["Lüroth" "Herzliya" "Kozen" "Trager" "meromorphically"])
+(:en-US ["Lüroth" "Herzliya" "Kozen" "Trager" "meromorphically" "Chebyshev" "Vallée" "Poussin" "Selberg" "Kolmogorov" "Strassen" "Heintz" "Shub" "Smale" "Bézout" "Kabanets" "Impagliazzo" "Nisan" "Wigderson" "Zippel" "Khovanskii" "fewnomial"])
