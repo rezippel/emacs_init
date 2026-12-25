@@ -746,6 +746,7 @@ detection (~auto-dictionary~):
       :custom
       (reftex-plug-into-AUCTeX t)
       (reftex-cite-format 'default)
+      (reftex-ref-style-default-list '("Cleveref" "Default"))
       (reftex-cite-prompt-optional-args t);; Prompt for empty optional arguments in cite
       )
 
@@ -796,6 +797,8 @@ compilation, and ~reftex~ / ~flyspell~ activation in LaTeX buffers.
       ;; Update PDF buffers after successful LaTeX runs
       (TeX-after-compilation-finished-functions . TeX-revert-document-buffer)
       )
+
+    (setq-default TeX-master nil)
 
     ;; Use latexmk as the build command
     (use-package auctex-latexmk
@@ -965,6 +968,41 @@ baseline alignment is computed natively via TeX's ~preview~ package.
 
     ;; More immediate live-previews -- the default delay is 1 second
     (setq org-latex-preview-mode-update-delay 0.25))
+
+  ;; Center display equations (`\[...\]', `$$...$$', and LaTeX environments)
+  ;; while keeping raw LaTeX left-aligned when editing.
+  (defun my/org-latex-preview-uncenter (ov)
+    (overlay-put ov 'before-string nil))
+
+  (defun my/org-latex-preview-recenter (ov)
+    (overlay-put ov 'before-string (overlay-get ov 'justify)))
+
+  (defun my/org-latex-preview-center (ov)
+    (save-excursion
+      (goto-char (overlay-start ov))
+      (when-let* ((elem (org-element-context))
+                  ((or (eq (org-element-type elem) 'latex-environment)
+                       (string-match-p "^\\(?:\\$\\$\\|\\\\\\[\\)"
+                                       (org-element-property :value elem))))
+                  (img (overlay-get ov 'display))
+                  (prop `(space :align-to (- center (0.55 . ,img))))
+                  (justify (propertize " " 'display prop 'face 'default)))
+        (overlay-put ov 'justify justify)
+        (overlay-put ov 'before-string (overlay-get ov 'justify)))))
+
+  (define-minor-mode org-latex-preview-center-mode
+    "Center equations previewed with `org-latex-preview'."
+    :global nil
+    (if org-latex-preview-center-mode
+        (progn
+          (add-hook 'org-latex-preview-overlay-open-functions #'my/org-latex-preview-uncenter nil :local)
+          (add-hook 'org-latex-preview-overlay-close-functions #'my/org-latex-preview-recenter nil :local)
+          (add-hook 'org-latex-preview-overlay-update-functions #'my/org-latex-preview-center nil :local))
+      (remove-hook 'org-latex-preview-overlay-open-functions #'my/org-latex-preview-uncenter :local)
+      (remove-hook 'org-latex-preview-overlay-close-functions #'my/org-latex-preview-recenter :local)
+      (remove-hook 'org-latex-preview-overlay-update-functions #'my/org-latex-preview-center :local)))
+
+  (add-hook 'org-mode-hook #'org-latex-preview-center-mode)
   #+END_SRC
 
   Configure the ~org~ package (installed early via ~package-vc~ from the Org ~main~ repository so
@@ -1061,13 +1099,34 @@ leaving ~org-modern-table~ disabled so ~valign~ can manage table alignment when 
     :custom
     (org-modern-star 'replace)
     (org-modern-replace-stars "◉○⚬◈◇")
-    (org-modern-list '((?* . ?➤)
-                       (?+ . ?•)
-                       (?- . ?○)))
     ;; Let `valign' handle pixel-aligned tables when variable-pitch fonts are enabled
     (org-modern-table nil))
 
 
+#+END_SRC
+
+** Citations (org-cite and citar)
+
+Use built-in ~org-cite~ (~[cite:@key]~) in Org mode together with ~citar~ as the shared citation picker
+in both ~org-mode~ and ~LaTeX-mode~, backed by a single Better BibLaTeX export from Zotero at
+~~/Notes/zotero.bib~. When exporting Org to LaTeX, ~org-cite~ converts citations directly to ~biblatex~
+commands (matching AUCTeX papers that use ~\addbibresource{zotero.bib}~).
+#+BEGIN_SRC emacs-lisp :tangle yes
+  (use-package citar
+    :custom
+    (citar-bibliography '("~/Notes/zotero.bib"))
+    (org-cite-global-bibliography '("~/Notes/zotero.bib"))
+    (org-cite-insert-processor 'citar)
+    (org-cite-follow-processor 'citar)
+    (org-cite-activate-processor 'citar)
+    (org-cite-export-processors '((latex biblatex) (t basic)))
+    :hook
+    ((LaTeX-mode . citar-capf-setup)
+     (org-mode . citar-capf-setup))
+    :bind
+    (("C-c w" . citar-insert-citation)
+     :map org-mode-map
+     ("C-c C-x @" . org-cite-insert)))
 #+END_SRC
 
 ** org-web-tools integration
