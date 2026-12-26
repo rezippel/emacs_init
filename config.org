@@ -59,7 +59,7 @@ This block configures:
 
   (require 'use-package)
   (setq use-package-always-ensure t
-        use-package-verbose t)
+        use-package-verbose nil)
 
   ;; Install the development (`main') branch of Org via `package-vc' so the new
   ;; `org-latex-preview' system (https://abode.karthinks.com/org-latex-preview/)
@@ -75,13 +75,6 @@ This block configures:
            :make ("autoloads" "info")
            :doc "doc/org.texi")))
 #+END_SRC
-
-Load ~f.el~, a modern file and directory path manipulation library used later by our custom ~org-roam~
-directory display methods. See [[https://github.com/rejeep/f.el][f.el documentation]] for more information.
-#+BEGIN_SRC emacs-lisp  :tangle yes
-(use-package f)
-#+END_SRC
-
 
 ** OS Environment
 
@@ -109,11 +102,8 @@ Load environment variables from the desktop environment..  Don't forget to add a
   (use-package exec-path-from-shell
     :if (memq window-system '(mac ns pgtk x))
     :config
-    ;; Ensure your shell is treated as an interactive or login shell
-    (setq exec-path-from-shell-arguments '("-l" "-i"))
-    ;; Add GEMINI_API_KEY to the variables copied into Emacs
-    (exec-path-from-shell-copy-env "GEMINI_API_KEY")
-    ;; Also sync PATH and other essentials
+    (setq exec-path-from-shell-arguments '("-l" "-i")
+          exec-path-from-shell-variables '("PATH" "MANPATH" "GEMINI_API_KEY"))
     (exec-path-from-shell-initialize))
 #+end_src
 
@@ -207,79 +197,8 @@ Configure the GUI frame appearance and scrolling behavior when running in a grap
     (tool-bar-mode -1))
 #+END_SRC
 
-Diagnostic helper (disabled via ~:tangle no~) to inspect all frame geometry parameters and core face
-colors in a temporary buffer (~*Frame Parameters*~).
-#+BEGIN_SRC emacs-lisp :tangle no
-  ;; Figure out what the parameters mean 
-  (defun show-frame-parameters (&optional frame)
-    "Show the parameters of the specified FRAME, 
-     or the current frame if nil: name, size, colors, fonts, and faces."
-    (interactive)
-    (let ((faces '(bold bold-italic default highlight italic
-                        region secondary-selection underline))
-
-          (names '(name left top height width window-id minibuffer font
-                        auto-raise auto-lower vertical-scroll-bars
-                        horizontal-scroll-bars icon-type
-                        foreground-color background-color  mouse-color
-                        cursor-color border-color cursor-type
-                        border-width internal-border-width unsplittable
-                        visibility menu-bar-lines parent-id))
-          (params (frame-parameters nil)))
-      (with-output-to-temp-buffer "*Frame Parameters*"
-        (mapcar #'(lambda (name)
-                    (princ (format "%-24s %s\n" name (cdr (assq name params)))))
-                names)
-        (mapcar #'(lambda (facename)
-                    (princ (format
-                            "face %-19s background %-14s  foreground %-14s\n"
-                            facename (face-background facename nil)
-                            (face-foreground facename nil))))
-                faces))))
-
-#+END_SRC
-
 ** Themes
-Only enable one of the theme blocks below (`Leuven` is currently active; `Spacemacs` and `Zenburn`
-are kept with `:tangle no` for easy switching).
-
-Spacemacs theme (disabled via ~:tangle no~) with higher-contrast base text overrides for light/dark
-variants:
-#+BEGIN_SRC emacs-lisp :tangle no
-  (use-package spacemacs-theme
-    :defer t
-    :init
-    (setq spacemacs-theme-org-bold nil
-          spacemacs-theme-org-height t
-          spacemacs-theme-comment-bg t)
-    )
-
-  (setq theme-color 'light)
-
-  (cond ((eq theme-color 'dark)
-         (setq spacemacs-theme-custom-colors
-               ;; Increase the contrast of the main text
-               '((base . "#ffffff") ;; Default: #b2b2b2
-                 ))
-
-         (load-theme 'spacemacs-dark t))
-        ((eq theme-color 'light)
-         (setq spacemacs-theme-custom-colors
-               ;; Increase the contrast of the main text
-               '((base . "#000000") ;; default: #655370
-                 ))
-
-         (load-theme 'spacemacs-light t))
-        (t
-         (error "No valid theme color provided")))
-#+END_SRC
-
-Zenburn is a low-contrast dark color scheme (disabled via ~:tangle no~):
-#+BEGIN_SRC emacs-lisp :tangle no
-  (use-package zenburn-theme)
-#+END_SRC
-
-Leuven is a clean, high-contrast light theme well suited for Org-mode. Theme customization variables
+Leuven is a clean, high-contrast theme well suited for Org-mode. Theme customization variables
 must be set prior to calling ~load-theme~.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (setq leuven-scale-org-agenda-structure nil)
@@ -328,16 +247,10 @@ Enable standard session persistence and ergonomic modes:
   pull~ or sync scripts).
 - ~which-key-mode~: Built into Emacs 30; pops up a cheatsheet of available key completions after
   pressing any prefix key (like ~C-c n~, ~C-c d~, or ~M-s~).
+- ~editorconfig-mode~: Built into Emacs 30+; automatically respects ~.editorconfig~ settings when present.
 - Unlocks ~narrow-to-region~ (~C-x n n~), ~eval-expression~ (~M-:~), and ~downcase-region~ (~C-x C-l~) so Emacs
   doesn't prompt for confirmation.
 #+BEGIN_SRC emacs-lisp :tangle yes
-  (defun pop-to-old-buffer ()
-    (interactive)
-    (let ((new-buf (completing-read "Buffer Name: "
-                                    (mapcar #'buffer-name (buffer-list))
-                                    nil t)))
-      (switch-to-buffer new-buf)))
-
   (keymap-global-set "C-x C-m" #'write-modified-files)
 
   ;; Persist minibuffer history, recent files, and last cursor position across sessions
@@ -349,15 +262,43 @@ Enable standard session persistence and ergonomic modes:
   (delete-selection-mode 1)
   (global-auto-revert-mode 1)
 
-  ;; Built-in keybinding discovery popup (Emacs 30+)
+  ;; Built-in keybinding discovery (Emacs 30+) and EditorConfig (Emacs 30+)
   (when (fboundp 'which-key-mode)
     (which-key-mode 1))
+  (when (fboundp 'editorconfig-mode)
+    (editorconfig-mode 1))
 
   (put 'narrow-to-region 'disabled nil)
   (put 'eval-expression 'disabled nil)
   (put 'downcase-region 'disabled nil)
 
   (setq max-lisp-eval-depth 2000)
+#+END_SRC
+
+** Window Layout
+Keep the Emacs window layout predictable and VS Code-like across both macOS and Crostini:
+- Built-in ~tab-line-mode~ adds buffer tabs at the top of the main window.
+- ~dired-sidebar~ provides a lightweight, toggleable file explorer on the left (~C-c e~).
+- PDF files open in the main editing window (as tabs) instead of splitting the screen.
+- ~C-c s~ toggles all side windows (~*org-roam*~ and ~gptel~ on the right) using built-in
+  ~window-toggle-side-windows~.
+#+BEGIN_SRC emacs-lisp :tangle yes
+  (when (fboundp 'global-tab-line-mode)
+    (global-tab-line-mode 1))
+
+  (use-package dired-sidebar
+    :bind (("C-c e" . dired-sidebar-toggle-sidebar))
+    :custom
+    (dired-sidebar-use-term-integration t)
+    (dired-sidebar-width 30))
+
+  ;; Open PDFs in the main window (as tabs) instead of splitting
+  (add-to-list 'display-buffer-alist
+               '("\\.pdf\\'"
+                 (display-buffer-same-window)))
+
+  ;; One-key toggle for all side windows (*org-roam*, gptel)
+  (keymap-global-set "C-c s" #'window-toggle-side-windows)
 #+END_SRC
 
 
@@ -419,74 +360,16 @@ Interactive helper ~M-x linkify~ that detects internal Google shortlinks at poin
 
 
 ** Tree Sitter Support
-Emacs 29+ includes native Tree-sitter (~treesit~) support for fast, AST-based syntax highlighting and
-structural navigation. This block is currently disabled (~:tangle no~); if enabled, run ~M-x
-treesit-install-language-grammar~ to compile the shared libraries for the languages in
-~treesit-language-source-alist~, and ~major-mode-remap-alist~ will automatically route standard modes
-(e.g., ~python-mode~) to their Tree-sitter equivalents (~python-ts-mode~).
-#+BEGIN_SRC emacs-lisp :tangle no
-  (setq treesit-language-source-alist
-        '((bash "https://github.com/tree-sitter/tree-sitter-bash")
-          (cmake "https://github.com/uyha/tree-sitter-cmake")
-          (cpp "https://github.com/tree-sitter/tree-sitter-cpp")
-          (css "https://github.com/tree-sitter/tree-sitter-css")
-          (elisp "https://github.com/Wilfred/tree-sitter-elisp")
-          (go "https://github.com/tree-sitter/tree-sitter-go")
-          (html "https://github.com/tree-sitter/tree-sitter-html")
-          (java "https://github.com/tree-sitter/tree-sitter-java")
-          (javascript "https://github.com/tree-sitter/tree-sitter-javascript" "master" "src")
-          (json "https://github.com/tree-sitter/tree-sitter-json")
-          (make "https://github.com/alemuller/tree-sitter-make")
-          (markdown "https://github.com/ikatyang/tree-sitter-markdown")
-          (python "https://github.com/tree-sitter/tree-sitter-python")
-          (regex "https://github.com/tree-sitter/tree-sitter-regex")
-          (toml "https://github.com/tree-sitter/tree-sitter-toml")
-          (tsx "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")
-          (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
-          (yaml "https://github.com/ikatyang/tree-sitter-yaml")))
-
-  (setq major-mode-remap-alist
-        '((bash-mode . bash-ts-mode)
-          (c++-mode . c++-ts-mode)
-          (css-mode . css-ts-mode)
-          (go-mode . go-ts-mode)
-          (java-mode . java-ts-mode)
-          (js-mode . js-ts-mode)
-          (json-mode . json-ts-mode)
-          (python-mode . python-ts-mode)
-          (typescript-mode . typescript-ts-mode)
-          (yaml-mode . yaml-ts-mode)))
-#+END_SRC
-* COMMENT Flyspell
-This section has been replaced by the grammar checking tools that are defined in the next section and are based on the LTex+ servier.
-
-Enable on-the-fly spell checking via ~flyspell~ backed by ~hunspell~ (when ~hunspell~ is installed on the
-system):
-- Uses the ~en_US~ UTF-8 dictionary.
-- Hooks ~flyspell-mode~ into all prose buffers (~text-mode~, which includes ~org-mode~ and ~markdown-mode~)
-  and ~flyspell-prog-mode~ (which spell-checks only comments and strings) into programming modes
-  (~prog-mode~).
-#+BEGIN_SRC emacs-lisp :tangle no
-  (when (executable-find "hunspell")
-    (use-package flyspell
-      :ensure nil
-      :init
-      (setq ispell-dictionary "en_US"
-            ispell-program-name (executable-find "hunspell")
-            ispell-really-hunspell t
-            ispell-local-dictionary-alist
-            ;; Please note the list `("-d" "en_US")` contains ACTUAL
-            ;; parameters passed to hunspell. You could use `("-d"
-            ;; "en_US,en_US-med")` to check with multiple dictionaries.
-            '(("en_US" "[[:alpha:]]" "[^[:alpha:]]" "[']" nil ("-d" "en_US") nil utf-8)))
-      :hook ((prog-mode . flyspell-prog-mode)
-             (text-mode . flyspell-mode))))
+Emacs 31 streamlines native Tree-sitter (~treesit~) mode activation via ~treesit-enabled-modes~. The
+~boundp~ guard keeps this configuration safe on older Emacs versions (such as Crostini).
+#+BEGIN_SRC emacs-lisp :tangle yes
+  (when (boundp 'treesit-enabled-modes)
+    (setq treesit-enabled-modes t))
 #+END_SRC
 
-* Grammar Checking (lsp-ltex-plus)
+* Grammar Checking
 Enable grammar and style checking in prose modes (~LaTeX-mode~, ~org-mode~, ~markdown-mode~) via [[https://github.com/ltex-plus/emacs-ltex-plus][lsp-ltex-plus]], which connects Emacs directly to the ~ltex-ls-plus~ LanguageTool server (no ~lsp-mode~ or ~eglot~ required).
 
-Requires ~ltex-ls-plus~ (and a Java runtime) to be installed on the system; ~lsp-ltex-plus-enable-for-modes~ is only called when the server binary is found so startup stays clean on machines without it.  On Macbook's install this with =brew install ltex-ls-plus=.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (use-package lsp-ltex-plus
     :defer t
@@ -501,6 +384,20 @@ Requires ~ltex-ls-plus~ (and a Java runtime) to be installed on the system; ~lsp
       (lsp-ltex-plus-enable-for-modes
        :restrict-to '(LaTeX-mode latex-mode org-mode markdown-mode))))
 #+END_SRC
+
+These tools require ~ltex-ls-plus~ (and a Java runtime) to be installed on the system; ~lsp-ltex-plus-enable-for-modes~ is only called when the server binary is found, so startup stays clean on machines without it.
+
+On MacBook's install =ltex-ls-plus= can be installed using: =brew install ltex-ls-plus=.
+
+For Crostini, check [[https://github.com/ltex-plus/ltex-ls-plus/releases][ltex-ls-plus/release]] for the current version and use the following script for installation
+#+begin_example
+VERSION="19.0.0"
+ARCH="linux-x64"   # or "linux-aarch64"
+
+mkdir -p ~/.local/share/ltex-ls-plus
+curl -L "https://github.com/ltex-plus/ltex-ls-plus/releases/download/v${VERSION}/ltex-ls-plus-${VERSION}-${ARCH}.tar.gz" \
+  | tar -xz --strip-components=1 -C ~/.local/share/ltex-ls-plus
+#+end_example
 
 * Magit
 Load ~magit~ (Emacs's interactive Git porcelain) and bind ~C-x g~ globally to open the ~magit-status~
@@ -705,23 +602,8 @@ than replacing them.
 #+END_SRC
 
 * Latex Support
-PDF viewer integration via ~pdf-tools~ (currently disabled via ~:tangle no~):
-#+BEGIN_SRC emacs-lisp :tangle yes
 
-  (when (not (memq 'macos os-environment))
-    ;; pdf-tools doesn't exist on mac-os
-    (use-package pdf-tools
-      :config
-      (pdf-tools-install)
-      (setq-default pdf-view-display-size 'fit-page)
-      (setq pdf-annot-activate-created-annotations t)
-      (define-key pdf-view-mode-map (kbd "C-s") 'isearch-forward)
-      (define-key pdf-view-mode-map (kbd "C-r") 'isearch-backward)
-      ))
-#+END_SRC
-
-Configure LaTeX build tools (~auctex-latexmk~), citation management (~reftex~), and automatic dictionary
-detection (~auto-dictionary~):
+Configure LaTeX build tools (~reftex~, ~cdlatex~), and automatic dictionary detection (~auto-dictionary~):
 - First adds the platform TeX binary directory (~/Library/TeX/texbin~ on macOS or
   ~/usr/local/texlive/2024/bin/x86_64-linux~ on Linux) to both ~exec-path~ and ~PATH~ *before* checking
   ~(executable-find "latex")~ so GUI Emacs on macOS finds TeXLive.
@@ -736,11 +618,6 @@ detection (~auto-dictionary~):
       (setenv "PATH" (concat tex-bin ":" (getenv "PATH")))))
 
   (when (executable-find "latex")
-    (use-package auctex-latexmk
-      :config
-      (auctex-latexmk-setup)
-      (setq auctex-latexmk-inherit-TeX-PDF-mode t))
-
     (use-package reftex
       :ensure nil
       :custom
@@ -822,16 +699,6 @@ compilation, and ~reftex~ / ~flyspell~ activation in LaTeX buffers.
 Configure Org Mode appearance, typography, source block evaluation (Org Babel), task states, and web
 capture utilities.
 
-Support for exporting Org buffers to Markdown via ~ox-md~ and ~ox-mfg~ (GitHub Flavored
-Markdown). Disabled (~:tangle no~) in favor of Pandoc-based exports.
-#+BEGIN_SRC emacs-lisp :tangle no
-  (use-package ox-md
-    :ensure nil
-    :config
-    (setq org-md-headline-style 'atx)
-    (use-package ox-mfg))
-#+END_SRC
-
 Control whether Org buffers use proportional (~variable-pitch~) fonts or monospace (~fixed-pitch~) fonts
 via ~org-variable-spaced-fonts~, and prevent underlined headlines or links from underlining leading
 indentation whitespace by appending the ~org-dont-underline-indents~ font-lock rule.
@@ -848,15 +715,6 @@ indentation whitespace by appending the ~org-dont-underline-indents~ font-lock r
                  'append))
 
   (add-hook 'org-font-lock-set-keywords-hook #'org-dont-underline-indents 'append)
-#+END_SRC
-
-=org-appear= temporarily reveals hidden emphasis markers (~*~, ~/~, ~=~, ~~~, and link brackets) when the
-cursor moves inside emphasized text. Disabled (~:tangle no~) because it is only hosted on MELPA rather
-than GNU/NonGNU ELPA.
-#+BEGIN_SRC emacs-lisp :tangle no
-  ;; Show hidden emphasis markers
-  (use-package org-appear
-    :hook (org-mode . org-appear-mode))
 #+END_SRC
 
 Define ~rz/customize-org-faces~ to ensure code blocks, tables, properties, tags, and metadata lines
@@ -1025,9 +883,6 @@ baseline alignment is computed natively via TeX's ~preview~ package.
       :init
       (setq org-default-notes-file "refile.org")
       (setq org-directory "~/Notes")
-      (setq org-agenda-files
-            (list (expand-file-name org-directory)
-                  (expand-file-name "pages/" org-directory)))
       (setq org-startup-indented nil
             org-hide-leading-stars t
             org-hide-emphasis-markers t
@@ -1296,7 +1151,7 @@ Configure ~org-roam~ and ~org-roam-dailies~:
       (when-let* ((dirs (file-name-directory
                          (file-relative-name (org-roam-node-file node)
                                              org-roam-directory))))
-        (string-join (f-split dirs) "/")))
+        (string-join (split-string dirs "/" t) "/")))
 
     (cl-defmethod org-roam-node-type ((node org-roam-node))
       "Return the directory category of NODE."
@@ -1308,47 +1163,6 @@ Configure ~org-roam~ and ~org-roam-dailies~:
               (org-roam-node-file node)
               org-roam-directory))))
         (error ""))))
-#+END_SRC
-
-Legacy helper functions for filtering ~org-roam~ nodes by tag and appending newly captured project
-files to ~org-agenda-files~. Disabled (~:tangle no~) because dynamic agenda discovery is handled below
-by the ~vulpea~ SQLite query in ~* Org Agenda~.
-#+BEGIN_SRC emacs-lisp :tangle no
-  (defun my/org-roam-filter-by-tag (tag-name)
-    (lambda (node)
-      (member tag-name (org-roam-node-tags node))))
-
-
-  (defun my/org-roam-project-finalize-hook ()
-    "Adds the captured project file to `org-agenda-files' if the
-  capture was not aborted."
-    ;; Remove the hook since it was added temporarily
-    (remove-hook 'org-capture-after-finalize-hook #'my/org-roam-project-finalize-hook)
-
-    ;; Add project file to the agenda list if the capture was confirmed
-    (unless org-note-abort
-      (with-current-buffer (org-capture-get :buffer)
-  	(add-to-list 'org-agenda-files (buffer-file-name)))))
-#+END_SRC
-
-Optional ~org-roam-ui~ web server for interactive force-directed graph visualization of the Org-roam
-knowledge base in a browser. Disabled (~:tangle no~).
-#+BEGIN_SRC emacs-lisp :tangle no
-  ;;; websocket is needed for org-roam-ui
-  (use-package websocket
-      :after org-roam)
-
-  (use-package org-roam-ui
-      :after org-roam ;; or :after org
-  ;;         normally we'd recommend hooking orui after org-roam, but since org-roam does not have
-  ;;         a hookable mode anymore, you're advised to pick something yourself
-  ;;         if you don't care about startup time, use
-  ;;  :hook (after-init . org-roam-ui-mode)
-      :config
-      (setq org-roam-ui-sync-theme t
-            org-roam-ui-follow t
-            org-roam-ui-update-on-save t
-            org-roam-ui-open-on-start t))
 #+END_SRC
 
 ** OrgRoam Consult Support
@@ -1600,18 +1414,6 @@ If nil it defaults to `split-string-default-separators', normally
       (replace-match ""))))
 #+END_SRC
 
-One-shot batch maintenance snippet (~:tangle no~, run manually with ~C-c C-c~ when needed) that iterates
-through every file in ~org-roam-list-files~ and updates its ~:project:~ filetag based on whether it
-currently has open ~TODO~ items.
-#+BEGIN_SRC emacs-lisp :tangle no
-  (dolist (file (org-roam-list-files))
-    (message "processing %s" file)
-    (with-current-buffer (or (find-buffer-visiting file)
-			     (find-file-noselect file))
-      (vulpea-project-update-tag)
-      (save-buffer)))
- #+END_SRC
-
 * Org Publisher
 
 Configure ~ox-publish~ (~M-x org-publish~ $\rightarrow$ ~notes-site~) to export the entire ~org-directory~ tree into a
@@ -1649,25 +1451,11 @@ classless [[https://simplecss.org/][Simple.css]] stylesheet.
 * Python Mode
 
 Use ~python3~ as the default interactive Python interpreter and set Python indentation width to 2
-spaces (matching Google's Python style guide). Note that ~.py~ buffers automatically use
-~python-ts-mode~ via the ~major-mode-remap-alist~ configured under ~* Tree Sitter Support~.
+spaces (matching Google's Python style guide). When ~treesit-enabled-modes~ is available (Emacs 31+),
+~.py~ buffers automatically use ~python-ts-mode~.
 #+BEGIN_SRC emacs-lisp :tangle yes
   (setq python-shell-interpreter "python3"
         python-indent-offset 2)
-#+END_SRC
-
-Legacy ~python-mode~ autoload and ~auto-mode-alist~ setup, disabled (~:tangle no~) since Emacs 30 includes
-built-in ~python.el~ and ~python-ts-mode~.
-#+BEGIN_SRC emacs-lisp :tangle no
-
-  (autoload 'python-mode "python-mode" "Python editing mode." t)
-  (add-to-list 'auto-mode-alist '("\\.py$" . python-mode))
-
-  (setq interpreter-mode-alist
-        (cons '("python" . python-mode)
-               interpreter-mode-alist))
-
-  (setq python-mode-hook #'(lambda () (font-lock-mode 1)))
 #+END_SRC
 
 * GPTEL
@@ -1751,9 +1539,12 @@ model list on startup (and on demand), and ~show-gemini-models~ displays them in
     (setq gptel-model 'gemini-4-hydrogen)
     (setq gptel-default-mode 'org-mode)
     (setq gptel-display-buffer-action
-  	'(display-buffer-in-side-window
-  	  (side . right)
-  	  (window-width . 0.38)))
+          '(display-buffer-in-side-window
+            (side . right)
+            (slot . 1)
+            (window-width . 0.38)
+            (preserve-size . (t nil))
+            (window-parameters . ((no-delete-other-windows . t)))))
 
     ;; 3. Visually distinguish prompts from AI responses
     (setq gptel-prompt-prefix-alist '((org-mode . "* Prompt\n")
